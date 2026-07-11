@@ -11,6 +11,7 @@ Implemented in Stage 3.
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -20,6 +21,10 @@ from chromadb.config import Settings
 from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
 
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"
+
+# Per-user shellsense state (bundled error KB index, config, cache) lives here.
+# Overridable via env var so tests never touch a real home directory.
+SHELLSENSE_HOME = Path(os.environ.get("SHELLSENSE_HOME", str(Path.home() / ".shellsense")))
 
 # Chroma defaults to phoning anonymized usage stats home (PostHog) on every client
 # instantiation. CLAUDE.md's hard constraint requires zero network calls in offline
