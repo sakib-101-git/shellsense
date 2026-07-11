@@ -71,7 +71,7 @@ __shellsense_precmd() {
     __shellsense_precmd_running=1
 
     if [[ $exit_code -ne 0 ]]; then
-        python3 -m shellsense.context \
+        python3 -m shellsense.cli capture \
             --command "$__shellsense_last_command" \
             --exit-code "$exit_code" \
             --cwd "$PWD" \
