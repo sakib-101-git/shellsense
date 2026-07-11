@@ -34,7 +34,7 @@ def no_real_retrieval(monkeypatch):
 
 def test_capture_persists_and_prints_explanation(monkeypatch, capsys):
     fake = _FakeProvider(response="pip needs a virtualenv")
-    monkeypatch.setattr(cli, "_resolve_provider", lambda: fake)
+    monkeypatch.setattr(cli, "_build_providers", lambda: [fake])
 
     parser = cli._build_parser()
     args = parser.parse_args(
@@ -60,7 +60,7 @@ def test_explain_last_with_no_prior_capture_prints_hint(capsys):
 
 def test_explain_last_reuses_persisted_context(monkeypatch, capsys):
     fake = _FakeProvider(response="explained from disk")
-    monkeypatch.setattr(cli, "_resolve_provider", lambda: fake)
+    monkeypatch.setattr(cli, "_build_providers", lambda: [fake])
     cli._save_last_failure(FailureContext(command="ls /nope", exit_code=2, cwd="/tmp", stderr="No such file"))
 
     parser = cli._build_parser()
@@ -71,9 +71,9 @@ def test_explain_last_reuses_persisted_context(monkeypatch, capsys):
     assert "ls /nope" in fake.received_prompt
 
 
-def test_capture_prints_friendly_message_on_provider_error(monkeypatch, capsys):
+def test_capture_prints_friendly_message_when_all_providers_fail(monkeypatch, capsys):
     fake = _FakeProvider(raises=ProviderError("Ollama not running"))
-    monkeypatch.setattr(cli, "_resolve_provider", lambda: fake)
+    monkeypatch.setattr(cli, "_build_providers", lambda: [fake])
 
     parser = cli._build_parser()
     args = parser.parse_args(
@@ -84,6 +84,40 @@ def test_capture_prints_friendly_message_on_provider_error(monkeypatch, capsys):
     err = capsys.readouterr().err
     assert "couldn't generate an explanation" in err
     assert "Ollama not running" in err
+
+
+def test_explain_falls_back_to_next_provider_on_error(monkeypatch, capsys):
+    failing = _FakeProvider(raises=ProviderError("Groq: no API key"))
+    working = _FakeProvider(response="offline explanation")
+    monkeypatch.setattr(cli, "_build_providers", lambda: [failing, working])
+
+    parser = cli._build_parser()
+    args = parser.parse_args(
+        ["capture", "--command", "ls /nope", "--exit-code", "1", "--cwd", "/tmp"]
+    )
+    args.func(args)
+
+    assert "offline explanation" in capsys.readouterr().out
+
+
+def test_build_providers_prefers_groq_when_key_configured(monkeypatch, tmp_path):
+    monkeypatch.setattr(cli, "CONFIG_PATH", tmp_path / "config.toml")
+    cli.CONFIG_PATH.write_text('groq_api_key = "fake-key"\n', encoding="utf-8")
+
+    providers = cli._build_providers()
+
+    assert type(providers[0]).__name__ == "GroqProvider"
+    assert type(providers[-1]).__name__ == "OllamaProvider"
+
+
+def test_build_providers_is_ollama_only_without_a_key(monkeypatch, tmp_path):
+    monkeypatch.setattr(cli, "CONFIG_PATH", tmp_path / "config.toml")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+
+    providers = cli._build_providers()
+
+    assert len(providers) == 1
+    assert type(providers[0]).__name__ == "OllamaProvider"
 
 
 def test_index_command_reports_chunk_count(tmp_path, capsys):
