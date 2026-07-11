@@ -8,4 +8,3 @@ dist/
 .shellsense/
 CLAUDE.md
 BUILD_PROMPT.md
-tests/
