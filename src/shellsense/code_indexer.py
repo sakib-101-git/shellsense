@@ -180,6 +180,10 @@ def index_project(root: str | Path, persist_directory: str | Path | None = None)
     store_path = Path(persist_directory) if persist_directory else root / ".shellsense"
 
     client = get_client(store_path)
+    # Keep the index out of the user's `git status` without touching their own .gitignore.
+    gitignore = store_path / ".gitignore"
+    if not gitignore.exists():
+        gitignore.write_text("*\n")
     if COLLECTION_NAME in {c.name for c in client.list_collections()}:
         client.delete_collection(COLLECTION_NAME)
     collection = get_or_create_collection(client, COLLECTION_NAME)
