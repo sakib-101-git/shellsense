@@ -52,4 +52,10 @@ class OllamaProvider(Provider):
         if not response.ok:
             raise ProviderError(f"Ollama returned HTTP {response.status_code}: {response.text[:200]}")
 
-        return response.json().get("response", "").strip()
+        try:
+            text = (response.json().get("response") or "").strip()
+        except ValueError as exc:
+            raise ProviderError("Ollama returned a response that isn't valid JSON.") from exc
+        if not text:
+            raise ProviderError(f"Ollama model '{self.model}' returned an empty response.")
+        return text
