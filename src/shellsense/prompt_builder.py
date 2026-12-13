@@ -1,5 +1,4 @@
 """
-
 Assembles retrieved context and captured error details into a single prompt for the
 generation provider.
 
@@ -17,8 +16,12 @@ only searches) or providers/ (which only calls a model).
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from shellsense.context import FailureContext
-from shellsense.retriever import RetrievedChunk
+
+if TYPE_CHECKING:  # imported lazily: retriever pulls in Chroma, which is slow to load
+    from shellsense.retriever import RetrievedChunk
 
 SYSTEM_PREAMBLE = (
     "You are shellsense, a terminal assistant that explains why a shell command just "
