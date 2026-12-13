@@ -28,12 +28,13 @@ Implemented in Stage 5.
 from __future__ import annotations
 
 import ast
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
 from chromadb import Collection
 
-from shellsense.vector_store import get_client, get_or_create_collection
+from shellsense.vector_store import add_in_batches, collection_names, get_client, get_or_create_collection
 
 COLLECTION_NAME = "code_index"
 
@@ -66,21 +67,31 @@ class CodeChunk:
         return f"{self.relpath}:{self.start_line}-{self.end_line}"
 
 
+def _is_ignored_dir(name: str) -> bool:
+    return name in IGNORED_DIRS or name.endswith(".egg-info")
+
+
 def iter_source_files(root: Path):
-    """Yield source files under root, skipping ignored directories."""
-    for path in root.rglob("*"):
-        if not path.is_file():
-            continue
-        if any(part in IGNORED_DIRS or part.endswith(".egg-info") for part in path.parts):
-            continue
-        if path.suffix not in SOURCE_EXTENSIONS:
-            continue
-        try:
-            if path.stat().st_size > MAX_FILE_SIZE_BYTES:
+    """Yield source files under root, skipping ignored directories.
+
+    Only directories *inside* root are checked against IGNORED_DIRS. (Checking the
+    absolute path used to skip every file of a project that merely lived under a folder
+    named e.g. `build`, `env` or `dist`.) Ignored directories are pruned before they're
+    walked, so a big node_modules/ or .venv/ costs nothing.
+    """
+    root = Path(root)
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if not _is_ignored_dir(d))
+        for filename in sorted(filenames):
+            path = Path(dirpath) / filename
+            if path.suffix not in SOURCE_EXTENSIONS or not path.is_file():
                 continue
-        except OSError:
-            continue
-        yield path
+            try:
+                if path.stat().st_size > MAX_FILE_SIZE_BYTES:
+                    continue
+            except OSError:
+                continue
+            yield path
 
 
 def _read_text(path: Path) -> str | None:
@@ -90,7 +101,7 @@ def _read_text(path: Path) -> str | None:
         return None
 
 
-def chunk_python_source(source: str, relpath: str) -> list[CodeChunk]:
+def chunk_python_source(source: str, relpath: str) -> list[CodeChunk] | None:
     """Chunk Python source at top-level function/class granularity.
 
     Falls back to None (caller should use fixed-size chunking) if the source doesn't parse.
@@ -98,7 +109,7 @@ def chunk_python_source(source: str, relpath: str) -> list[CodeChunk]:
     try:
         tree = ast.parse(source)
     except SyntaxError:
-        return None  # type: ignore[return-value]
+        return None
 
     lines = source.splitlines()
     chunks: list[CodeChunk] = []
@@ -184,7 +195,7 @@ def index_project(root: str | Path, persist_directory: str | Path | None = None)
     gitignore = store_path / ".gitignore"
     if not gitignore.exists():
         gitignore.write_text("*\n")
-    if COLLECTION_NAME in {c.name for c in client.list_collections()}:
+    if COLLECTION_NAME in collection_names(client):
         client.delete_collection(COLLECTION_NAME)
     collection = get_or_create_collection(client, COLLECTION_NAME)
 
@@ -193,7 +204,9 @@ def index_project(root: str | Path, persist_directory: str | Path | None = None)
         all_chunks.extend(chunk_file(path, root))
 
     if all_chunks:
-        collection.add(
+        add_in_batches(
+            client,
+            collection,
             ids=[chunk.id for chunk in all_chunks],
             documents=[chunk.text for chunk in all_chunks],
             metadatas=[

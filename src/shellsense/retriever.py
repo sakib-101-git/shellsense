@@ -24,7 +24,7 @@ from pathlib import Path
 from shellsense.code_indexer import COLLECTION_NAME as CODE_COLLECTION_NAME
 from shellsense.context import FailureContext
 from shellsense.error_kb.loader import load_error_kb
-from shellsense.vector_store import get_client, get_or_create_collection
+from shellsense.vector_store import collection_names, get_client, get_or_create_collection
 
 DEFAULT_K = 5
 
@@ -84,7 +84,7 @@ def retrieve(
     store_path = find_project_store(project_root or context.cwd)
     if store_path is not None:
         client = get_client(store_path)
-        if CODE_COLLECTION_NAME in {c.name for c in client.list_collections()}:
+        if CODE_COLLECTION_NAME in collection_names(client):
             code_collection = get_or_create_collection(client, CODE_COLLECTION_NAME)
             results += _query_collection(code_collection, query_text, k, source="code")
 
