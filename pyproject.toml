@@ -1,25 +1,30 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "shellsense"
-version = "0.1.0"
+version = "0.1.1"
 description = "Explains shell command failures using RAG, grounded in your codebase and a curated error knowledge base."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Syed Nazmus Sakib" }]
 
 dependencies = [
     "sentence-transformers>=2.2",
     "chromadb>=0.4",
     "requests>=2.31",
-    "groq>=0.4",
+    "groq>=0.31",  # include_reasoning / reasoning_effort for gpt-oss models
     "toml>=0.10",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
+
+[project.urls]
+Homepage = "https://github.com/sakib-101-git/shellsense"
 
 [project.scripts]
 shellsense = "shellsense.cli:main"

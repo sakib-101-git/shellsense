@@ -29,22 +29,34 @@ Ollama -- your choice, and it will never ask for a credit card either way.
 
 ## Install
 
+Needs Python 3.9+ and Bash.
+
 ```bash
-git clone <this-repo>
+git clone https://github.com/sakib-101-git/shellsense.git
 cd shellsense
 ./install.sh
 ```
 
-This installs the Python package (editable, from your clone), pulls the default
-offline model if Ollama is present, and wires the hook into `~/.bashrc`. Open a new
-terminal afterward to activate it.
+This installs the Python package into a private virtualenv (`shellsense/.venv`, or
+your active virtualenv if you have one), downloads the small local embedding model,
+pulls the default offline model if Ollama is present, and wires the hook into
+`~/.bashrc`. Open a new terminal afterward to activate it.
+
+On Linux the installer uses the CPU-only build of PyTorch, which is a few hundred MB
+instead of several GB; embeddings are tiny and run fine on CPU. Set
+`SHELLSENSE_TORCH=default` to get the regular build instead.
 
 Prefer to do it by hand?
 
 ```bash
-pip install -e .
-echo 'source "/path/to/shellsense/hook.sh"' >> ~/.bashrc
+python3 -m venv .venv
+.venv/bin/pip install -e .
+echo "source \"$PWD/hook.sh\"" >> ~/.bashrc
 ```
+
+(A plain system-wide `pip install` is refused on recent Ubuntu, Debian and Fedora,
+which is why a virtualenv is used. `hook.sh` finds `.venv/bin/shellsense` next to
+itself, or any `shellsense` on your `PATH`.)
 
 ## Choosing a provider
 
@@ -65,7 +77,15 @@ ollama pull qwen2.5:1.5b
 shellsense config --api-key <your-key>   # get one at https://console.groq.com/keys
 ```
 
-Force one or the other for a single run with `--mode offline` / `--mode online`.
+The default Groq model is `openai/gpt-oss-20b`. Groq retires models from time to
+time; if yours goes away, ShellSense says so, and you can switch with
+`shellsense config --groq-model <model-id>` (current list:
+https://console.groq.com/docs/models). The `GROQ_API_KEY` environment variable works
+too.
+
+Make one the default for every failure with `shellsense config --mode offline`
+(or `online`, or `auto` to go back to Groq-then-Ollama), or force one for a single run
+with `shellsense --mode offline` / `--mode online`.
 
 ## Usage
 
@@ -73,10 +93,33 @@ Once installed, it just works -- fail a command, read the explanation. A few ext
 commands:
 
 ```bash
-shellsense                # re-explain the most recent failure
+shellsense                 # re-explain the most recent failure
 shellsense index           # index the current project so explanations can cite your own code
 shellsense config --show   # see current config (API key redacted)
 ```
+
+A few details:
+
+- Only commands you actually ran are explained. Pressing Enter on an empty prompt
+  won't repeat the last explanation, and commands you stop yourself (Ctrl-C, Ctrl-Z)
+  aren't treated as failures.
+- Repeating the exact same failure is answered from a small local cache, without
+  another model call.
+- `shellsense index` writes its index to `.shellsense/` in your project, which ignores
+  itself, so it never shows up in `git status`.
+- To turn ShellSense off for a session, `export SHELLSENSE_DISABLE=1` before your
+  `~/.bashrc` sources the hook, or remove the `source .../hook.sh` line to turn it off
+  for good.
+
+## Known limitations
+
+- Bash only for now.
+- To capture stderr, the hook sends your shell's stderr through `tee`. Output looks
+  the same, but some programs switch off colours or progress bars on stderr when it
+  isn't a terminal.
+- Bash has a single `DEBUG` trap. Tools that also rely on it (such as bash-preexec
+  and prompts built on it) and ShellSense will override each other, whichever is
+  sourced last.
 
 ## Contributing to the error knowledge base
 
@@ -91,5 +134,9 @@ To add an entry: pick a real error you've hit, fill in all five required fields
 (`id`, `category`, `signature`, `explanation`, `fix`), append it as a new line, and
 open a PR. The knowledge base is rebuilt automatically the next time it's loaded, so
 no other setup is needed.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
 
 Enjoy sensing!!
